@@ -1,0 +1,8 @@
+{
+  "name": "Remix DMEX Invest Portfolio",
+  "description": "Precious metals and cash investment portfolio management system with separate investor ownership and fund custody ledgers, operation snapshots, profit allocations, deposit and withdrawal workflows, CSV reporting, and audit logs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

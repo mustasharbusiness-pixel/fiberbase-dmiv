@@ -1,0 +1,1162 @@
+# DMEX Invest Portfolio
+## Comprehensive Application, Financial Operations and Technical Report
+
+**Report date:** 26 December 2026  
+**Application:** DMEX Invest Portfolio (DPMI)  
+**Repository:** mustasharbusiness-pixel/DPMI  
+**Application framework:** Next.js 16, React 19 and TypeScript  
+**Database and authentication:** Supabase / PostgreSQL  
+**Current development environment:** GitHub Codespaces
+
+---
+
+# 1. Executive Summary
+
+DMEX Invest Portfolio is a web-based investment portfolio management system designed to manage investors' capital, precious-metal assets, investment operations, expenses, profit and loss allocations, and withdrawal requests.
+
+The application is designed around a centralized management model. Administrators manage investor accounts, record and supervise investment operations, review deposits and withdrawals, and control the distribution of profits. Investors have individual accounts through which they can view their capital, profits, investment history, and transaction requests.
+
+The platform supports four principal asset categories:
+
+- Gold (XAU), measured in grams.
+- Silver (XAG), measured in kilograms.
+- US dollars (USD).
+- Iraqi dinars (IQD).
+
+The application separates investor ownership records from the fund's physical or financial custody records. This distinction is important: an investor's ownership balance and the assets held by the fund are separate accounting records and must not automatically be treated as identical.
+
+The central purpose of DMEX is to provide a structured, traceable and controlled environment for managing pooled investment operations while preserving individual investor balances and their respective entitlements.
+
+# 2. Main Objectives
+
+The application is intended to achieve the following objectives:
+
+1. Maintain individual investor capital accounts.
+2. Record gold, silver and cash balances.
+3. Allow administrators to create and supervise investment operations.
+4. Record the assets allocated to each operation.
+5. Record expenses and their USD valuation.
+6. Calculate the net profit or loss of completed operations.
+7. Allocate results according to eligible investor balances.
+8. Prevent investors from receiving allocations for operations that started before their capital became eligible.
+9. Allow investors to request withdrawals.
+10. Provide administrators with approval and payment controls.
+11. Maintain transaction records and administrative audit information.
+12. Separate investor ownership accounting from fund custody accounting.
+
+# 3. Application Architecture
+
+The application uses a modern web architecture.
+
+## 3.1 Frontend
+
+**Next.js 16.5.3**
+
+The frontend is responsible for:
+
+- User login and navigation.
+- Administrator dashboards.
+- Investor dashboards.
+- Investor management.
+- Asset management.
+- Investment operations.
+- Deposit and withdrawal interfaces.
+- Financial reporting.
+
+**React 19.3.1 and TypeScript 5**
+
+React provides the interactive user interface, while TypeScript provides type checking and more structured application development.
+
+**Tailwind CSS 4**
+
+Used for the application layout, responsive design, colors, forms, tables and interface styling.
+
+## 3.2 Backend and database
+
+**Supabase**
+
+Supabase provides:
+
+- PostgreSQL database.
+- User authentication.
+- Role-based access through application profiles.
+- Row Level Security (RLS).
+- Database functions (RPC).
+- Financial transaction records.
+
+The database is the principal source of financial records. Important financial calculations and protected operations are handled through database functions rather than relying exclusively on frontend calculations.
+
+## 3.3 Application structure
+
+The main application routes include:
+
+| Route | Purpose |
+|---|---|
+| `/` | Login |
+| `/auth/confirm` | Investor invitation and password confirmation |
+| `/investor` | Investor portfolio |
+| `/investor/deposit` | Deposit request submission |
+| `/admin` | Administrator dashboard |
+| `/admin/investors` | Investor management |
+| `/admin/investors/[id]` | Individual investor details |
+| `/admin/assets` | Asset registry |
+| `/admin/operations` | Investment operations |
+| `/admin/deposits` | Deposit approval and rejection |
+| `/admin/withdrawals` | Withdrawal review and payment |
+| `/admin/fund-assets` | Fund asset and custody ledger |
+
+The application also includes a server-side investor invitation endpoint:
+
+`/api/admin/invite-investor`
+
+# 4. User Roles and Permissions
+
+The application uses two primary user roles.
+
+## 4.1 Administrator
+
+The administrator is responsible for managing the investment system.
+
+Administrator responsibilities include:
+
+- Inviting new investors.
+- Viewing investor accounts.
+- Reviewing investor capital records.
+- Managing supported assets.
+- Creating investment operations.
+- Recording the assets used in operations.
+- Recording expenses.
+- Starting and closing operations.
+- Reviewing profit and loss allocations.
+- Approving deposit requests.
+- Rejecting deposit requests.
+- Reviewing withdrawal requests.
+- Approving or rejecting withdrawals.
+- Confirming completed withdrawal payments.
+- Reviewing fund custody records.
+
+Administrator access is checked against the user's profile role and active status.
+
+## 4.2 Investor
+
+Each investor has an individual account.
+
+The investor can:
+
+- View their own capital balances.
+- View their accumulated profit.
+- View eligible investment-operation history.
+- Submit deposit requests.
+- View deposit request history.
+- Submit capital withdrawal requests.
+- Submit profit withdrawal requests.
+- View withdrawal request status.
+- Download a daily CSV account report.
+- Sign out of the application.
+
+Investors must not be able to access another investor's financial records or modify administrator-controlled financial records.
+
+# 5. Supported Assets and Accounting Units
+
+The application currently defines the following supported assets.
+
+| Asset | Code | Unit | Accounting purpose |
+|---|---|---|---|
+| Gold | XAU | Gram | Investor capital |
+| Silver | XAG | Kilogram | Investor capital |
+| US Dollar | USD | USD | Cash capital and profit |
+| Iraqi Dinar | IQD | IQD | Cash capital |
+
+The asset registry contains an active/inactive status. Active assets can be selected in relevant application workflows.
+
+The system uses USD as the principal currency for profit and loss accounting.
+
+An important distinction is that gold and silver capital are recorded in their respective physical units, while investment profit is recorded in USD.
+
+# 6. Financial Accounting Structure
+
+DMEX uses separate accounting categories.
+
+## 6.1 Capital
+
+Capital represents the investor's ownership in the investment pool.
+
+Capital can consist of:
+
+- Gold.
+- Silver.
+- USD.
+- IQD.
+
+Each capital entry is recorded in the investor asset ledger.
+
+## 6.2 Profit
+
+Profit is recorded separately from capital.
+
+The application's accounting rules define profit in USD.
+
+An investor's capital balance and profit balance are therefore not the same accounting category.
+
+## 6.3 Investor asset ledger
+
+The investor asset ledger is the main record of changes to an investor's ownership balance.
+
+Each ledger entry records:
+
+- Investor ID.
+- Asset code.
+- Amount.
+- Entry type.
+- Direction.
+- Balance category.
+- Description.
+- Creation date.
+
+The direction is either:
+
+- Increase.
+- Decrease.
+
+The balance category is either:
+
+- Capital.
+- Profit.
+
+The investor's balance is calculated by adding increases and subtracting decreases.
+
+For example:
+
+| Transaction | Direction | Amount |
+|---|---|---:|
+| Initial gold deposit | Increase | 1,000 g |
+| Additional gold deposit | Increase | 500 g |
+| Capital withdrawal | Decrease | 200 g |
+| Current gold capital | | 1,300 g |
+
+The same accounting principle applies to silver, USD and IQD.
+
+## 6.4 Fund asset ledger
+
+The fund asset ledger is separate from the investor asset ledger.
+
+It is intended to record the fund's actual custody and asset movements.
+
+The two ledgers must not automatically mirror each other.
+
+For example, approving an investor's gold deposit request credits the investor's ownership ledger. It should not automatically create a physical gold custody entry unless the fund's custody transaction has independently been recorded.
+
+Likewise, a difference between the total investor ownership and the fund custody balance must not automatically be classified as a financial loss.
+
+It should be investigated and reconciled separately.
+
+# 7. Investor Registration and Account Creation
+
+Administrators can invite investors through the Investors Management page.
+
+The process is:
+
+1. Administrator enters the investor's full name.
+2. Administrator enters the investor's email address.
+3. The application sends the request to its server-side invitation endpoint.
+4. The server validates the administrator's authentication token.
+5. The server verifies that the administrator has an active administrator profile.
+6. Supabase sends an invitation to the investor.
+7. The investor follows the invitation link.
+8. The investor confirms the account and establishes access.
+9. The investor profile is associated with the authenticated user.
+
+The invitation endpoint uses the Supabase service-role key on the server side. This key must never be exposed to the browser.
+
+# 8. Deposit Management
+
+Deposits are the process through which an investor requests that capital be credited to their account.
+
+## 8.1 Investor deposit request
+
+The investor opens:
+
+`/investor/deposit`
+
+The investor selects an asset, enters an amount and provides a transaction reference.
+
+The request is stored in the deposit request table.
+
+The deposit request contains information such as:
+
+- Investor ID.
+- Asset code.
+- Amount.
+- Reference or transaction ID.
+- Status.
+- Administrator note.
+- Creation date.
+- Processing date.
+
+Submitting a request does not itself increase the investor's capital.
+
+## 8.2 Administrator deposit approval
+
+The administrator opens:
+
+`/admin/deposits`
+
+The administrator can review the deposit request and choose:
+
+**Approve**
+
+The protected approval function processes the request and credits the investor's asset ledger.
+
+**Reject**
+
+The administrator rejects the request and can record a reason.
+
+The application includes audit logging for deposit approvals and rejections.
+
+## 8.3 Deposit accounting example
+
+An investor submits a request for:
+
+- Asset: USD.
+- Amount: 1,000 USD.
+- Reference: BANK-001.
+
+Before approval:
+
+| Item | Amount |
+|---|---:|
+| Deposit request | 1,000 USD |
+| Investor capital ledger credit | 0 USD |
+
+After approval:
+
+| Item | Amount |
+|---|---:|
+| Approved deposit | 1,000 USD |
+| Investor capital ledger credit | 1,000 USD |
+
+The actual custody or receipt of the funds must be independently verified and recorded according to the fund's accounting procedures.
+
+# 9. Investment Operations
+
+Investment operations are one of the most important parts of DMEX.
+
+The administrator uses:
+
+`/admin/operations`
+
+The operations module is designed to create, start, manage, close and distribute the financial results of investment operations.
+
+## 9.1 Supported operation types
+
+The application currently provides the following operation types:
+
+### A. Local sale + COMEX hedge
+
+This operation represents a local physical sale combined with a COMEX hedge.
+
+The intended commercial logic is to use the local market price and the international hedge position to manage price exposure and capture an available local-market premium.
+
+### B. Local purchase + COMEX hedge
+
+This operation represents a local physical purchase combined with a COMEX hedge.
+
+The intended strategy is to take advantage of a local-market discount while controlling international price exposure.
+
+### C. Jewelry purchase / manufacture
+
+This operation covers the purchase or use of precious metals for jewelry manufacturing.
+
+The business result may arise from workmanship, manufacturing value, selling price and the difference between acquisition and realization costs.
+
+### D. Bank hedging
+
+This operation represents a bank-related hedging activity.
+
+Its detailed execution and settlement procedures must be defined by the administrator's operational records and supporting documentation.
+
+## 9.2 Creating an operation
+
+The administrator enters:
+
+- Operation title.
+- Operation type.
+- Description.
+- Asset.
+- Quantity used.
+- Valuation price in USD per unit.
+- Valuation basis.
+
+The application creates the operation initially in draft status.
+
+The operation asset record identifies the asset and quantity associated with the operation.
+
+## 9.3 Operation lifecycle
+
+The database supports the following statuses:
+
+| Status | Meaning |
+|---|---|
+| Draft | Operation created but not started |
+| Planned | Planned operation |
+| Active | Operation has started |
+| Closing | Intermediate closing status |
+| Closed | Operation completed |
+
+The main lifecycle is:
+
+1. Create operation.
+2. Select the asset.
+3. Enter quantity and valuation.
+4. Record expenses.
+5. Start the operation.
+6. Allow the operation to run.
+7. Close the operation.
+8. Calculate allocations.
+9. Review and approve profit or loss allocations.
+
+## 9.4 Starting an operation
+
+When the administrator starts an operation, the system creates an operation balance snapshot.
+
+This snapshot records eligible investor balances at the start of the operation.
+
+The snapshot is essential because it establishes which investors are eligible to participate in the operation's result.
+
+It prevents an investor who deposits capital after an operation has started from receiving a retroactive share of that operation.
+
+## 9.5 Investor eligibility
+
+An investor participates in an operation only if their relevant balance is included in the operation's starting snapshot.
+
+For example:
+
+- Investor A deposits capital before the operation starts.
+- Investor B deposits capital before the operation starts.
+- Investor C deposits capital after the operation starts.
+
+Investors A and B may be included in the operation's eligible balance calculation.
+
+Investor C is not entitled to a share of that already-started operation.
+
+This is a fundamental fairness and accounting rule of DMEX.
+
+# 10. Operation Expenses
+
+The administrator can record expenses against an operation.
+
+Each expense includes:
+
+- Operation ID.
+- Description.
+- Amount.
+- Asset code.
+- USD valuation.
+
+The application stores both the original expense amount and its USD equivalent.
+
+This is important when an expense is paid in a currency or asset other than USD.
+
+Expenses must be recorded accurately because they affect the operation's net financial result.
+
+# 11. Profit and Loss Calculation
+
+The operation's financial result is recorded in USD.
+
+The general accounting formula is:
+
+**Net Profit or Loss = Gross Profit or Loss − Expenses**
+
+More precisely, where gross profit is positive:
+
+Net Profit = Gross Profit − Total USD-Valued Expenses
+
+Where the operation produces a loss, the result remains negative after expenses are accounted for.
+
+The operation closing workflow is designed to calculate net results and create investor allocations based on the starting snapshots.
+
+## 11.1 Profit allocation principle
+
+DMEX uses the full eligible asset balance at the beginning of an operation as the allocation basis.
+
+It does not allocate profit solely according to the physical quantity used in the operation.
+
+This is an important distinction.
+
+The investor's eligible balance determines their proportion of the operation's result.
+
+## 11.2 Example of profit distribution
+
+Assume three investors have the following eligible silver balances at the start of an operation:
+
+| Investor | Eligible silver |
+|---|---:|
+| Ahmad | 30 kg |
+| Ali | 20 kg |
+| Honar | 10 kg |
+| **Total** | **60 kg** |
+
+The operation generates net profit of 3,000 USD.
+
+The profit per eligible kilogram is:
+
+3,000 ÷ 60 = 50 USD/kg
+
+The distribution is:
+
+| Investor | Eligible balance | Profit allocation |
+|---|---:|---:|
+| Ahmad | 30 kg | 1,500 USD |
+| Ali | 20 kg | 1,000 USD |
+| Honar | 10 kg | 500 USD |
+| **Total** | **60 kg** | **3,000 USD** |
+
+This allocation is based on the investor's eligible balance at the start of the operation.
+
+It is not based on how much physical silver was actually consumed by the operation.
+
+## 11.3 General allocation formula
+
+For each eligible investor:
+
+Investor Allocation = Net Operation Result × (Investor Eligible Balance ÷ Total Eligible Balances)
+
+The formula is applied to the relevant eligible asset pool.
+
+## 11.4 Loss allocation
+
+The same allocation principle applies to losses.
+
+If an operation produces a net loss, the result is allocated proportionally to eligible investors.
+
+The loss is recorded as a decrease in the investor's profit ledger rather than being treated as a new capital deposit or an unexplained reduction in physical custody.
+
+The exact treatment of negative profit balances and any limits on loss allocation should be covered by the final operating policy.
+
+# 12. Profit Approval and Posting
+
+The application separates the calculation of allocations from their approval and posting.
+
+The operation is closed and the allocations are calculated.
+
+The administrator then reviews the allocations and approves them.
+
+The approved profit or loss entries are posted to the investor asset ledger.
+
+Profit entries use:
+
+- Asset code: USD.
+- Balance category: Profit.
+- Entry type: Profit allocation.
+- Direction: Increase for positive profit.
+- Direction: Decrease for negative profit.
+
+The database includes an idempotency improvement intended to prevent the same operation's profit from being posted repeatedly.
+
+This is essential because repeated approval actions must not duplicate investor profit credits.
+
+# 13. Withdrawal Management
+
+Withdrawals are controlled through an investor request and administrator review process.
+
+The application supports two withdrawal types.
+
+## 13.1 Profit withdrawal
+
+Profit withdrawals are made in USD only.
+
+An investor cannot request profit withdrawal in gold, silver or IQD under the current accounting rules.
+
+## 13.2 Capital withdrawal
+
+Capital withdrawals allow an investor to request a withdrawal of their eligible capital asset.
+
+Supported capital assets include:
+
+- Gold.
+- Silver.
+- USD.
+- IQD.
+
+## 13.3 Investor withdrawal request
+
+The investor chooses:
+
+- Withdrawal type.
+- Asset, if capital withdrawal.
+- Amount.
+- Optional note.
+
+The request is submitted through a protected database function.
+
+The application checks available balances and reserves the requested amount while the request is pending or approved.
+
+## 13.4 Withdrawal reservation
+
+A pending or approved withdrawal must not be treated as freely available capital.
+
+For example:
+
+An investor has 1,000 USD of available capital.
+
+The investor requests a capital withdrawal of 250 USD.
+
+The accounting view becomes:
+
+| Item | Amount |
+|---|---:|
+| Recorded capital | 1,000 USD |
+| Pending withdrawal reservation | 250 USD |
+| Available for another withdrawal | 750 USD |
+
+The reservation prevents the investor from submitting overlapping requests against the same available balance.
+
+## 13.5 Administrator withdrawal review
+
+The administrator opens:
+
+`/admin/withdrawals`
+
+The available actions are:
+
+**Approve**
+
+The request is approved and the reserved balance remains unavailable.
+
+**Reject**
+
+The request is rejected and its reservation is released.
+
+**Confirm payment**
+
+The administrator can confirm payment after the actual payment has been made.
+
+The application asks the administrator to confirm that the withdrawal has actually been paid before recording the payment.
+
+The payment function records the debit in the investor ledger.
+
+The debit must occur only once.
+
+## 13.6 Withdrawal lifecycle
+
+The principal withdrawal statuses are:
+
+| Status | Meaning |
+|---|---|
+| Pending | Waiting for administrator review |
+| Approved | Approved and awaiting payment |
+| Rejected | Rejected; reservation released |
+| Paid | Payment recorded |
+| Completed | Completed status |
+| Cancelled | Cancelled request |
+
+The exact status transitions should remain controlled by the protected database functions and administrative workflow.
+
+# 14. Fund Management and Custody
+
+The fund management module is intended to provide a separate record of the assets held by the fund.
+
+This is different from the investor ownership ledger.
+
+The administrator can use the fund-assets page to review fund asset records.
+
+The fund ledger is intended to support:
+
+- Asset custody records.
+- Fund asset increases.
+- Fund asset decreases.
+- Asset movement descriptions.
+- Administrative reconciliation.
+
+The fundamental accounting principle is:
+
+**Investor ownership and fund custody are separate records.**
+
+The system should not automatically create a custody movement simply because an investor's ownership ledger changes.
+
+For example, if an investor receives a 10 kg silver capital credit, the application must not assume that 10 kg of physical silver has entered the fund's custody unless that custody movement has been independently verified.
+
+A proper reconciliation process should compare the two records and investigate differences.
+
+# 15. Investor Dashboard
+
+The investor dashboard is available at:
+
+`/investor`
+
+It provides a personal account overview.
+
+The dashboard includes:
+
+## 15.1 Profit summary
+
+Displays the investor's accumulated USD profit.
+
+## 15.2 Capital balances
+
+Displays the investor's capital in:
+
+- Gold.
+- Silver.
+- USD.
+- IQD.
+
+## 15.3 Reserved balances
+
+Displays amounts reserved for pending or approved withdrawal requests.
+
+## 15.4 Operation history
+
+Shows operations in which the investor was eligible according to their operation snapshots.
+
+## 15.5 Withdrawal requests
+
+Displays the investor's withdrawal requests and their statuses.
+
+## 15.6 Daily CSV report
+
+The investor can select a date and download a CSV report.
+
+The report includes:
+
+- Investor identity.
+- End-of-day capital balances.
+- Profit balance.
+- Transactions recorded on the selected date.
+- Asset.
+- Category.
+- Amount.
+- Transaction description.
+
+The report is generated from the investor's ledger records.
+
+# 16. Administrator Dashboard and Management Modules
+
+The administrator dashboard is the central control panel.
+
+Its intended management sections include:
+
+1. Investor management.
+2. Asset management.
+3. Investment operations.
+4. Deposit requests.
+5. Withdrawal requests.
+6. Fund asset management.
+
+The administrator dashboard provides navigation to the corresponding management pages.
+
+Each management page must independently verify administrator access.
+
+# 17. Database Structure
+
+The initial database schema and subsequent migrations establish the main financial tables.
+
+| Database table | Main purpose |
+|---|---|
+| `profiles` | User profile, role and active status |
+| `assets` | Supported asset registry |
+| `operations` | Investment operation records |
+| `operation_assets` | Asset and quantity assigned to an operation |
+| `operation_expenses` | Operation expenses |
+| `operation_balance_snapshots` | Eligible investor balances at operation start |
+| `profit_allocations` | Individual operation profit or loss allocations |
+| `investor_asset_ledger` | Investor ownership and financial transactions |
+| `fund_asset_ledger` | Separate fund custody and asset movements |
+| `deposit_requests` | Investor deposit requests |
+| `withdrawal_requests` | Investor withdrawal requests |
+| `audit_logs` | Administrative audit records |
+
+The database schema uses UUID identifiers for most principal records and timestamps for transaction history.
+
+# 18. Important Database Functions
+
+The application uses database RPC functions to execute important financial actions.
+
+The principal functions include:
+
+| Function | Purpose |
+|---|---|
+| `approve_deposit_request` | Approve a deposit and credit investor capital |
+| `reject_deposit_request` | Reject a deposit request |
+| `submit_withdrawal_request` | Submit a withdrawal and reserve the requested amount |
+| `review_withdrawal_request` | Approve or reject a withdrawal |
+| `pay_withdrawal_request` | Record the payment and corresponding ledger debit |
+| `start_operation` | Start an operation and snapshot eligible balances |
+| `close_operation` | Close an operation and calculate its result |
+| `approve_operation_profits` | Approve and post profit or loss allocations |
+| Investor capital credit function | Record administrator-controlled capital credits |
+
+Protected functions are important because financial operations should not depend solely on frontend validation.
+
+# 19. Security and Access Control
+
+Security is implemented through multiple layers.
+
+## 19.1 Authentication
+
+Users authenticate through Supabase Auth.
+
+## 19.2 Role verification
+
+The application checks whether a user has an administrator or investor role.
+
+Inactive accounts should not be permitted to perform administrator actions.
+
+## 19.3 Row Level Security
+
+PostgreSQL Row Level Security is used to restrict access to financial records.
+
+The intended access model is:
+
+- Investors read their own ledger entries.
+- Investors read their own withdrawal requests.
+- Investors read their own profit allocations and snapshots.
+- Administrators manage authorized financial records.
+- Investors cannot approve their own deposits.
+- Investors cannot approve their own withdrawals.
+
+## 19.4 Protected financial functions
+
+Sensitive actions use database functions with controlled execution privileges.
+
+The migrations include security improvements for profile updates, deposit submission, withdrawal requests, operation processing and profit posting.
+
+## 19.5 Service-role protection
+
+The Supabase service-role key is used only in the server-side invitation endpoint.
+
+It must never be exposed through a public frontend environment variable.
+
+## 19.6 Audit records
+
+Deposit approvals and rejections have audit logging.
+
+Audit records are important for tracking who performed an administrative action and when it occurred.
+
+A full audit policy should also cover every important financial action, including operation changes, profit approval, withdrawal approval, payment confirmation and administrator capital adjustments.
+
+# 20. Financial Control Principles
+
+The following principles are fundamental to the correct operation of DMEX.
+
+1. Every investor must have an independent ownership ledger.
+2. Every financial movement must have a traceable transaction record.
+3. Capital and profit must remain separate accounting categories.
+4. Gold and silver must be recorded in their defined physical units.
+5. Profit and loss must be recorded in USD.
+6. Profit withdrawals must be in USD.
+7. An investor must not participate retroactively in an operation.
+8. Operation eligibility must be determined by the starting balance snapshot.
+9. Profit must be allocated according to the full eligible asset balance.
+10. Withdrawal reservations must prevent double spending.
+11. A rejected withdrawal must release its reservation.
+12. A paid withdrawal must debit the investor only once.
+13. Fund custody must remain separate from investor ownership.
+14. An unexplained difference between custody and ownership must not automatically be classified as a loss.
+15. Administrative financial actions must be traceable.
+
+# 21. Technology and Deployment
+
+The project is maintained in the GitHub repository:
+
+`mustasharbusiness-pixel/DPMI`
+
+The application is located in:
+
+`dmex-app`
+
+The project uses the following scripts:
+
+- `npm run dev` — development server.
+- `npm run build` — production build.
+- `npm run start` — production server.
+- `npm run lint` — ESLint checks.
+
+The project has previously passed a production build and TypeScript checks in GitHub Actions.
+
+The current development environment is a GitHub Codespaces preview using port 3000.
+
+The application uses environment variables for Supabase configuration:
+
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+The service-role key must remain server-side.
+
+# 22. Current Development and Verification Status
+
+This section distinguishes implemented code from workflows that have been fully tested.
+
+## 22.1 Implemented in the repository
+
+The repository contains:
+
+- Investor dashboard.
+- Administrator dashboard.
+- Investor invitation endpoint.
+- Investor management.
+- Asset management.
+- Operation management.
+- Operation expenses.
+- Operation balance snapshots.
+- Profit allocation workflow.
+- Investor deposit request interface.
+- Administrator deposit review interface.
+- Investor withdrawal interface.
+- Administrator withdrawal review and payment interface.
+- Fund asset management interface.
+- Investor ledger.
+- Fund asset ledger.
+- Database security and financial workflow migrations.
+- Deposit approval and rejection audit logging.
+
+## 22.2 Build verification
+
+The latest previously reviewed GitHub Actions build completed successfully.
+
+This confirms that the checked code passed the relevant automated build and type checks at that point.
+
+It does not prove that every financial workflow has been successfully tested in the live application.
+
+## 22.3 Current routing issue
+
+During the current review, the following Codespaces preview address was tested:
+
+`https://didactic-succotash-q9646vx4x5gcw9p-3000.app.github.dev/admin`
+
+The direct Deposits route:
+
+`/admin/deposits`
+
+returned a 404 error.
+
+However, the repository contains:
+
+`dmex-app/src/app/admin/deposits/page.tsx`
+
+The repository also contains the withdrawals route.
+
+This means that the route exists in the source repository, but the running preview does not currently serve it.
+
+The likely causes include:
+
+- The Codespace is running an outdated copy of the project.
+- The development server was started from the wrong directory.
+- The server has not reloaded after the route files were added.
+- The preview is connected to a different workspace or project version.
+
+The actual cause has not yet been established.
+
+This issue must be resolved before the deposit and withdrawal workflows can be considered accessible and ready for end-to-end testing.
+
+## 22.4 Live database testing status
+
+The production database was previously checked before the controlled workflow test.
+
+At that time, the principal transaction tables had no existing records in the test baseline.
+
+A dedicated test investor account was subsequently verified.
+
+No test deposit had yet been submitted and no test financial transaction had been approved.
+
+Therefore, no completed end-to-end deposit or withdrawal test should be claimed.
+
+# 23. Recommended End-to-End Testing
+
+Before the platform is used for real investor transactions, the following test plan should be completed.
+
+## Test 1 — Investor registration
+
+- Invite a test investor.
+- Confirm the invitation.
+- Establish the investor session.
+- Verify that the profile has the correct role.
+- Verify that the investor cannot access administrator pages.
+
+## Test 2 — Deposit request
+
+- Submit a small test deposit.
+- Verify the request in the database.
+- Confirm that the request is pending.
+- Confirm that no investor capital has been credited yet.
+
+## Test 3 — Deposit approval
+
+- Log in as administrator.
+- Open the deposit review page.
+- Approve the test deposit.
+- Confirm that the investor ledger is credited once.
+- Confirm that the audit record is created.
+
+## Test 4 — Deposit rejection
+
+- Submit another test request.
+- Reject it as administrator.
+- Confirm that no capital credit is created.
+- Confirm that the rejection reason and audit record are retained.
+
+## Test 5 — Operation creation
+
+- Create a test operation.
+- Assign a supported asset.
+- Enter the quantity and valuation.
+- Record expenses.
+- Confirm that the operation remains in draft status until started.
+
+## Test 6 — Operation eligibility
+
+- Create test investor balances.
+- Start the operation.
+- Verify that starting balances are snapshotted.
+- Add a new test investor deposit after the operation starts.
+- Verify that the later deposit is not included in the earlier operation's snapshot.
+
+## Test 7 — Profit allocation
+
+- Close the test operation.
+- Verify the net result after expenses.
+- Compare the calculated allocation with the proportional balance formula.
+- Approve the allocations.
+- Confirm that each investor receives the correct USD profit or loss entry.
+- Attempt to repeat approval and verify that duplicate posting is prevented.
+
+## Test 8 — Withdrawal reservation
+
+- Submit a test capital withdrawal.
+- Confirm that the amount is reserved.
+- Attempt to submit an overlapping withdrawal.
+- Confirm that the available balance validation prevents an excessive request.
+
+## Test 9 — Withdrawal rejection
+
+- Reject a pending withdrawal.
+- Confirm that the reservation is released.
+- Confirm that no ledger debit is posted.
+
+## Test 10 — Withdrawal payment
+
+- Approve a test withdrawal.
+- Confirm the actual payment only if it has genuinely been made.
+- Record the payment.
+- Verify that the ledger debit is created once.
+- Verify that repeated payment actions cannot create a second debit.
+
+## Test 11 — Fund custody
+
+- Record an independent test custody movement.
+- Verify that the fund ledger changes independently.
+- Verify that investor ownership does not automatically change from an unrelated custody entry.
+
+## Test 12 — Investor reporting
+
+- Review capital balances.
+- Review profit.
+- Review withdrawal reservations.
+- Download the daily CSV report.
+- Compare the report against the underlying ledger.
+
+All financial tests should use a dedicated test investor and clearly marked test references. No real investor account or real custody transaction should be used as test data.
+
+# 24. Outstanding Improvements and Recommendations
+
+The application has a substantial foundation, but the following areas should be completed or formally verified before operational deployment.
+
+## 24.1 Resolve the administration route problem
+
+The current Codespaces preview returns 404 for `/admin/deposits`, despite the route existing in the repository.
+
+The running environment must be reconciled with the latest source.
+
+## 24.2 Complete financial workflow testing
+
+The deposit, withdrawal, operation and profit-allocation workflows must be tested end to end.
+
+A successful build is not a substitute for financial transaction testing.
+
+## 24.3 Strengthen audit coverage
+
+All important administrator actions should be logged, including:
+
+- Investor capital adjustments.
+- Operation creation and changes.
+- Operation start and closure.
+- Expense additions and corrections.
+- Profit allocation approval.
+- Withdrawal approval and rejection.
+- Withdrawal payment.
+- Fund custody movements.
+
+## 24.4 Add reconciliation reporting
+
+A dedicated reconciliation report should compare:
+
+- Total investor ownership by asset.
+- Total fund custody by asset.
+- Recorded movements.
+- Unreconciled differences.
+
+Differences should be displayed for investigation, not automatically classified as losses.
+
+## 24.5 Add transaction references and supporting evidence
+
+Important financial records should support transaction references and, where appropriate, supporting documents.
+
+This is particularly important for deposits, withdrawals, custody movements and operation settlements.
+
+## 24.6 Define operation settlement documentation
+
+Each operation should have a clear record of:
+
+- Opening position.
+- Asset quantity.
+- Valuation.
+- Related hedge or market exposure.
+- Expenses.
+- Closing position.
+- Realized result.
+- Supporting evidence.
+- Approval history.
+
+## 24.7 Improve financial reporting
+
+Future reporting should include:
+
+- Investor statement.
+- Fund asset statement.
+- Daily transaction report.
+- Operation profitability report.
+- Investor profit allocation report.
+- Withdrawal report.
+- Asset reconciliation report.
+- Audit report.
+
+## 24.8 Production readiness
+
+Before using the system for actual investor funds, the project should have:
+
+- Verified production deployment.
+- Reliable database backups.
+- Tested recovery procedures.
+- Restricted administrator access.
+- Secure environment-variable management.
+- Complete transaction audit coverage.
+- Tested financial calculations.
+- Documented operational procedures.
+- A formal approval process for financial transactions.
+
+# 25. Conclusion
+
+DMEX Invest Portfolio is designed as an integrated investment portfolio management platform for precious metals and cash assets.
+
+Its main strength is the separation of investor ownership, investment operations, profit allocation, withdrawal control and fund custody.
+
+The system's accounting approach is based on individual investor ledgers and operation-start snapshots. This provides a structured method of determining investor eligibility and allocating investment results fairly.
+
+The platform also introduces controlled deposit and withdrawal processes, administrative approval functions, database-level security and audit logging.
+
+The application has a substantial technical foundation and its main functional modules are represented in the repository. However, the current Codespaces routing issue and the outstanding end-to-end financial tests mean that the application should not yet be described as fully verified for live financial operations.
+
+The next development priority should be to restore the missing administrative routes in the running environment, complete the controlled financial workflow tests, verify all accounting calculations, and establish a complete audit and reconciliation process.
+
+**DMEX Invest Portfolio is intended to provide a transparent, controlled and traceable system for managing investor capital and investment operations, while maintaining a clear separation between investor ownership and fund custody.**

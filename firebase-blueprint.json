@@ -1,0 +1,424 @@
+{
+  "entities": {
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Authorized administrator role document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "active", "createdAt"]
+    },
+    "Profile": {
+      "title": "Profile",
+      "description": "User account profile with role and active status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["admin", "investor"] },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "fullName", "role", "status", "createdAt", "updatedAt"]
+    },
+    "Invitation": {
+      "title": "Invitation",
+      "description": "Admin-issued investor invitation record.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked"] },
+        "invitedBy": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "fullName", "status", "invitedBy", "createdAt", "updatedAt"]
+    },
+    "Asset": {
+      "title": "Asset",
+      "description": "Supported asset in the portfolio registry.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "purpose": { "type": "string", "maxLength": 160 },
+        "decimals": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "unit", "purpose", "decimals", "isActive", "updatedAt"]
+    },
+    "InvestorLedgerEntry": {
+      "title": "InvestorLedgerEntry",
+      "description": "Append-only investor ownership ledger record.",
+      "type": "object",
+      "properties": {
+        "investorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "amount": { "type": "number" },
+        "entryType": {
+          "type": "string",
+          "enum": ["deposit_credit", "capital_adjustment", "profit_allocation", "withdrawal_payment"]
+        },
+        "direction": { "type": "string", "enum": ["increase", "decrease"] },
+        "balanceCategory": { "type": "string", "enum": ["capital", "profit"] },
+        "description": { "type": "string", "maxLength": 400 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "operationId": { "type": "string", "maxLength": 128 },
+        "requestId": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "investorId",
+        "investorName",
+        "assetCode",
+        "amount",
+        "entryType",
+        "direction",
+        "balanceCategory",
+        "description",
+        "reference",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "FundLedgerEntry": {
+      "title": "FundLedgerEntry",
+      "description": "Independent append-only fund physical/financial custody ledger entry.",
+      "type": "object",
+      "properties": {
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "amount": { "type": "number" },
+        "direction": { "type": "string", "enum": ["increase", "decrease"] },
+        "movementType": {
+          "type": "string",
+          "enum": ["custody_receipt", "custody_release", "vault_transfer", "settlement_in", "settlement_out", "reconciliation_entry"]
+        },
+        "description": { "type": "string", "maxLength": 400 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["assetCode", "amount", "direction", "movementType", "description", "reference", "createdBy", "createdAt"]
+    },
+    "DepositRequest": {
+      "title": "DepositRequest",
+      "description": "Investor deposit request requiring administrator approval.",
+      "type": "object",
+      "properties": {
+        "investorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "amount": { "type": "number" },
+        "reference": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "processedBy": { "type": "string", "maxLength": 128 },
+        "processedAt": { "type": "string", "format": "date-time" },
+        "ledgerEntryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "investorId",
+        "investorName",
+        "assetCode",
+        "amount",
+        "reference",
+        "note",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Investor capital or profit (USD-only) withdrawal request with reservation.",
+      "type": "object",
+      "properties": {
+        "investorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "withdrawalType": { "type": "string", "enum": ["profit", "capital"] },
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "amount": { "type": "number" },
+        "note": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "paid", "cancelled"] },
+        "adminNote": { "type": "string", "maxLength": 400 },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "processedBy": { "type": "string", "maxLength": 128 },
+        "processedAt": { "type": "string", "format": "date-time" },
+        "paidBy": { "type": "string", "maxLength": 128 },
+        "paidAt": { "type": "string", "format": "date-time" },
+        "ledgerEntryId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "investorId",
+        "investorName",
+        "withdrawalType",
+        "assetCode",
+        "amount",
+        "note",
+        "status",
+        "adminNote",
+        "paymentReference",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Operation": {
+      "title": "Operation",
+      "description": "Managed investment operation with lifecycle and P/L settlement.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "operationType": {
+          "type": "string",
+          "enum": ["local_sale_comex", "local_purchase_comex", "jewelry_manufacture", "bank_hedging"]
+        },
+        "description": { "type": "string", "maxLength": 600 },
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "quantityUsed": { "type": "number" },
+        "valuationPriceUsd": { "type": "number" },
+        "valuationBasis": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["draft", "planned", "active", "closing", "closed"] },
+        "totalExpensesUsd": { "type": "number" },
+        "grossResultUsd": { "type": "number" },
+        "netResultUsd": { "type": "number" },
+        "totalEligibleBalance": { "type": "number" },
+        "profitPosted": { "type": "boolean" },
+        "settlementNotes": { "type": "string", "maxLength": 800 },
+        "tradeLegs": { "type": "object", "description": "Physical trade, broker hedge (0.01 lot = 50 oz = 1.5 kg), commissions, and combined net calculation." },
+        "jewelryDetails": { "type": "object", "description": "Jewelry purchasing / manufacture metal withdrawal, karat purity, labor cost vs bazaar sale labor, scrap return grams, transportation, commissions, and custody sync flags." },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "closedAt": { "type": "string", "format": "date-time" },
+        "postedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "operationType",
+        "description",
+        "assetCode",
+        "quantityUsed",
+        "valuationPriceUsd",
+        "valuationBasis",
+        "status",
+        "totalExpensesUsd",
+        "grossResultUsd",
+        "netResultUsd",
+        "totalEligibleBalance",
+        "profitPosted",
+        "settlementNotes",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OperationExpense": {
+      "title": "OperationExpense",
+      "description": "Expense recorded against an investment operation with USD valuation.",
+      "type": "object",
+      "properties": {
+        "operationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "description": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "amount": { "type": "number" },
+        "usdValuation": { "type": "number" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["operationId", "description", "assetCode", "amount", "usdValuation", "createdBy", "createdAt"]
+    },
+    "OperationPartialClosing": {
+      "title": "OperationPartialClosing",
+      "description": "Immutable partial closing tranche recorded by risk management while keeping an operation open until final closing.",
+      "type": "object",
+      "properties": {
+        "operationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trancheNumber": { "type": "number" },
+        "physicalDirection": { "type": "string", "enum": ["short", "long"] },
+        "closedQuantityKg": { "type": "number" },
+        "localEntryPriceUsdPerKg": { "type": "number" },
+        "localClosingPriceUsdPerKg": { "type": "number" },
+        "physicalResultUsd": { "type": "number" },
+        "hedgeDirection": { "type": "string", "enum": ["short", "long"] },
+        "closedBrokerLots": { "type": "number" },
+        "closedHedgeOunces": { "type": "number" },
+        "equivalentKg": { "type": "number" },
+        "brokerEntryPriceUsdPerOz": { "type": "number" },
+        "brokerClosingPriceUsdPerOz": { "type": "number" },
+        "hedgeResultUsd": { "type": "number" },
+        "beforeCommissionsUsd": { "type": "number" },
+        "localCommissionUsd": { "type": "number" },
+        "brokerCommissionUsd": { "type": "number" },
+        "totalCommissionsUsd": { "type": "number" },
+        "netAfterCommissionsUsd": { "type": "number" },
+        "note": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "operationId",
+        "trancheNumber",
+        "physicalDirection",
+        "closedQuantityKg",
+        "localEntryPriceUsdPerKg",
+        "localClosingPriceUsdPerKg",
+        "physicalResultUsd",
+        "hedgeDirection",
+        "closedBrokerLots",
+        "closedHedgeOunces",
+        "equivalentKg",
+        "brokerEntryPriceUsdPerOz",
+        "brokerClosingPriceUsdPerOz",
+        "hedgeResultUsd",
+        "beforeCommissionsUsd",
+        "localCommissionUsd",
+        "brokerCommissionUsd",
+        "totalCommissionsUsd",
+        "netAfterCommissionsUsd",
+        "note",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "OperationBalanceSnapshot": {
+      "title": "OperationBalanceSnapshot",
+      "description": "Immutable snapshot of eligible investor balance at operation start.",
+      "type": "object",
+      "properties": {
+        "operationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operationTitle": { "type": "string", "maxLength": 140 },
+        "operationType": {
+          "type": "string",
+          "enum": ["local_sale_comex", "local_purchase_comex", "jewelry_manufacture", "bank_hedging"]
+        },
+        "investorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "eligibleBalance": { "type": "number" },
+        "totalEligiblePool": { "type": "number" },
+        "allocationSharePct": { "type": "number" },
+        "snapshotAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "operationId",
+        "operationTitle",
+        "operationType",
+        "investorId",
+        "investorName",
+        "assetCode",
+        "eligibleBalance",
+        "totalEligiblePool",
+        "allocationSharePct",
+        "snapshotAt",
+        "createdAt"
+      ]
+    },
+    "ProfitAllocation": {
+      "title": "ProfitAllocation",
+      "description": "Individual investor profit or loss allocation derived from operation snapshot.",
+      "type": "object",
+      "properties": {
+        "operationId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "operationTitle": { "type": "string", "maxLength": 140 },
+        "operationType": {
+          "type": "string",
+          "enum": ["local_sale_comex", "local_purchase_comex", "jewelry_manufacture", "bank_hedging"]
+        },
+        "assetCode": { "type": "string", "enum": ["XAU", "XAG", "USD", "IQD"] },
+        "investorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "investorName": { "type": "string", "maxLength": 120 },
+        "eligibleBalance": { "type": "number" },
+        "totalEligibleBalance": { "type": "number" },
+        "profitPerUnitUsd": { "type": "number" },
+        "netResultUsd": { "type": "number" },
+        "allocatedUsd": { "type": "number" },
+        "status": { "type": "string", "enum": ["calculated", "posted"] },
+        "ledgerEntryId": { "type": "string", "maxLength": 128 },
+        "postedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "operationId",
+        "operationTitle",
+        "operationType",
+        "assetCode",
+        "investorId",
+        "investorName",
+        "eligibleBalance",
+        "totalEligibleBalance",
+        "profitPerUnitUsd",
+        "netResultUsd",
+        "allocatedUsd",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable administrative financial audit trail entry.",
+      "type": "object",
+      "properties": {
+        "actorId": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "reference": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorId", "actorEmail", "actorName", "action", "entityType", "entityId", "summary", "reference", "createdAt"]
+    },
+    "AppMeta": {
+      "title": "AppMeta",
+      "description": "One-time initialization sentinel metadata.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seeded", "seededBy", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": { "schema": "AdminRecord", "description": "Administrator role registry." },
+    "/profiles/{uid}": { "schema": "Profile", "description": "User profiles for admins and investors." },
+    "/invitations/{inviteId}": { "schema": "Invitation", "description": "Pending and accepted investor invitations." },
+    "/assets/{assetCode}": { "schema": "Asset", "description": "Supported assets registry (XAU, XAG, USD, IQD)." },
+    "/investor_asset_ledger/{entryId}": { "schema": "InvestorLedgerEntry", "description": "Append-only investor ownership ledger." },
+    "/fund_asset_ledger/{entryId}": { "schema": "FundLedgerEntry", "description": "Append-only fund custody ledger." },
+    "/deposit_requests/{requestId}": { "schema": "DepositRequest", "description": "Investor deposit requests." },
+    "/withdrawal_requests/{requestId}": { "schema": "WithdrawalRequest", "description": "Investor withdrawal requests." },
+    "/operations/{operationId}": { "schema": "Operation", "description": "Investment operations." },
+    "/operation_expenses/{expenseId}": { "schema": "OperationExpense", "description": "Expenses attached to operations." },
+    "/operation_partial_closings/{closingId}": { "schema": "OperationPartialClosing", "description": "Partial closing tranches recorded against open operations." },
+    "/operation_balance_snapshots/{snapshotId}": { "schema": "OperationBalanceSnapshot", "description": "Starting balance snapshots per investor per operation." },
+    "/profit_allocations/{allocationId}": { "schema": "ProfitAllocation", "description": "Proportional profit/loss allocations per investor." },
+    "/audit_logs/{logId}": { "schema": "AuditLog", "description": "Immutable administrative audit logs." },
+    "/app_meta/{docId}": { "schema": "AppMeta", "description": "One-time initialization metadata." }
+  }
+}

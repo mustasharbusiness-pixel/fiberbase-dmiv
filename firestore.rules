@@ -1,0 +1,710 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- Shared Primitives ----------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'mustashar.business@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.active == true
+      );
+    }
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+    function isAssetCode(code) {
+      return code is string && code in ['XAU', 'XAG', 'USD', 'IQD'];
+    }
+    function isOptString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+    function isOptTimestamp(data, key) {
+      return !(key in data) || data[key] is timestamp;
+    }
+
+    // ---------- Validation Blueprints ----------
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'active', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.active is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidProfile(data) {
+      return data.keys().hasAll(['uid', 'email', 'fullName', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'fullName', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.role in ['admin', 'investor'] &&
+        data.status in ['active', 'inactive'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvitation(data) {
+      return data.keys().hasAll(['email', 'fullName', 'status', 'invitedBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['email', 'fullName', 'status', 'invitedBy', 'note', 'createdAt', 'updatedAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.status in ['pending', 'accepted', 'revoked'] &&
+        isValidId(data.invitedBy) &&
+        isOptString(data, 'note', 400) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAsset(data) {
+      return data.keys().hasAll(['code', 'name', 'unit', 'purpose', 'decimals', 'isActive', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'name', 'unit', 'purpose', 'decimals', 'isActive', 'updatedAt']) &&
+        isAssetCode(data.code) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 60 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 24 &&
+        data.purpose is string && data.purpose.size() <= 160 &&
+        data.decimals is number && data.decimals >= 0 && data.decimals <= 6 &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidInvestorLedgerEntry(data) {
+      return data.keys().hasAll([
+          'investorId', 'investorName', 'assetCode', 'amount', 'entryType',
+          'direction', 'balanceCategory', 'description', 'reference', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'investorId', 'investorName', 'assetCode', 'amount', 'entryType',
+          'direction', 'balanceCategory', 'description', 'reference',
+          'operationId', 'requestId', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.investorId) &&
+        data.investorName is string && data.investorName.size() >= 1 && data.investorName.size() <= 120 &&
+        isAssetCode(data.assetCode) &&
+        data.amount is number && data.amount > 0 &&
+        data.entryType in ['deposit_credit', 'capital_adjustment', 'profit_allocation', 'withdrawal_payment'] &&
+        data.direction in ['increase', 'decrease'] &&
+        data.balanceCategory in ['capital', 'profit'] &&
+        (data.balanceCategory != 'profit' || data.assetCode == 'USD') &&
+        data.description is string && data.description.size() <= 400 &&
+        data.reference is string && data.reference.size() <= 120 &&
+        isOptString(data, 'operationId', 128) &&
+        isOptString(data, 'requestId', 128) &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFundLedgerEntry(data) {
+      return data.keys().hasAll([
+          'assetCode', 'amount', 'direction', 'movementType', 'description', 'reference', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'assetCode', 'amount', 'direction', 'movementType', 'description', 'reference', 'createdBy', 'createdAt'
+        ]) &&
+        isAssetCode(data.assetCode) &&
+        data.amount is number && data.amount > 0 &&
+        data.direction in ['increase', 'decrease'] &&
+        data.movementType in [
+          'custody_receipt', 'custody_release', 'vault_transfer',
+          'settlement_in', 'settlement_out', 'reconciliation_entry'
+        ] &&
+        data.description is string && data.description.size() <= 400 &&
+        data.reference is string && data.reference.size() <= 120 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDepositRequest(data) {
+      return data.keys().hasAll([
+          'investorId', 'investorName', 'assetCode', 'amount', 'reference',
+          'note', 'status', 'adminNote', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'investorId', 'investorName', 'assetCode', 'amount', 'reference',
+          'note', 'status', 'adminNote', 'processedBy', 'processedAt',
+          'ledgerEntryId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.investorId) &&
+        data.investorName is string && data.investorName.size() >= 1 && data.investorName.size() <= 120 &&
+        isAssetCode(data.assetCode) &&
+        data.amount is number && data.amount > 0 &&
+        data.reference is string && data.reference.size() >= 1 && data.reference.size() <= 120 &&
+        data.note is string && data.note.size() <= 400 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.adminNote is string && data.adminNote.size() <= 400 &&
+        isOptString(data, 'processedBy', 128) &&
+        isOptTimestamp(data, 'processedAt') &&
+        isOptString(data, 'ledgerEntryId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWithdrawalRequest(data) {
+      return data.keys().hasAll([
+          'investorId', 'investorName', 'withdrawalType', 'assetCode', 'amount',
+          'note', 'status', 'adminNote', 'paymentReference', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'investorId', 'investorName', 'withdrawalType', 'assetCode', 'amount',
+          'note', 'status', 'adminNote', 'paymentReference', 'processedBy',
+          'processedAt', 'paidBy', 'paidAt', 'ledgerEntryId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.investorId) &&
+        data.investorName is string && data.investorName.size() >= 1 && data.investorName.size() <= 120 &&
+        data.withdrawalType in ['profit', 'capital'] &&
+        isAssetCode(data.assetCode) &&
+        (data.withdrawalType != 'profit' || data.assetCode == 'USD') &&
+        data.amount is number && data.amount > 0 &&
+        data.note is string && data.note.size() <= 400 &&
+        data.status in ['pending', 'approved', 'rejected', 'paid', 'cancelled'] &&
+        data.adminNote is string && data.adminNote.size() <= 400 &&
+        data.paymentReference is string && data.paymentReference.size() <= 120 &&
+        isOptString(data, 'processedBy', 128) &&
+        isOptTimestamp(data, 'processedAt') &&
+        isOptString(data, 'paidBy', 128) &&
+        isOptTimestamp(data, 'paidAt') &&
+        isOptString(data, 'ledgerEntryId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTradeLegs(legs) {
+      return legs is map &&
+        legs.keys().hasAll([
+          'physicalDirection', 'physicalQuantityKg', 'localEntryPriceUsdPerKg', 'localClosingPriceUsdPerKg',
+          'physicalResultUsd', 'hedgeDirection', 'brokerLots', 'hedgeOunces', 'equivalentKg',
+          'brokerEntryPriceUsdPerOz', 'brokerClosingPriceUsdPerOz', 'hedgeResultUsd',
+          'beforeCommissionsUsd', 'localCommissionUsd', 'brokerCommissionUsd', 'totalCommissionsUsd',
+          'netAfterCommissionsUsd'
+        ]) &&
+        legs.keys().hasOnly([
+          'physicalDirection', 'physicalQuantityKg', 'localEntryPriceUsdPerKg', 'localClosingPriceUsdPerKg',
+          'physicalResultUsd', 'hedgeDirection', 'brokerLots', 'hedgeOunces', 'equivalentKg',
+          'brokerEntryPriceUsdPerOz', 'brokerClosingPriceUsdPerOz', 'hedgeResultUsd',
+          'beforeCommissionsUsd', 'localCommissionUsd', 'brokerCommissionUsd', 'totalCommissionsUsd',
+          'netAfterCommissionsUsd'
+        ]) &&
+        legs.physicalDirection in ['short', 'long'] &&
+        legs.physicalQuantityKg is number && legs.physicalQuantityKg >= 0 &&
+        legs.localEntryPriceUsdPerKg is number && legs.localEntryPriceUsdPerKg >= 0 &&
+        legs.localClosingPriceUsdPerKg is number && legs.localClosingPriceUsdPerKg >= 0 &&
+        legs.physicalResultUsd is number &&
+        legs.hedgeDirection in ['short', 'long'] &&
+        legs.brokerLots is number && legs.brokerLots >= 0 &&
+        legs.hedgeOunces is number && legs.hedgeOunces >= 0 &&
+        legs.equivalentKg is number && legs.equivalentKg >= 0 &&
+        legs.brokerEntryPriceUsdPerOz is number && legs.brokerEntryPriceUsdPerOz >= 0 &&
+        legs.brokerClosingPriceUsdPerOz is number && legs.brokerClosingPriceUsdPerOz >= 0 &&
+        legs.hedgeResultUsd is number &&
+        legs.beforeCommissionsUsd is number &&
+        legs.localCommissionUsd is number && legs.localCommissionUsd >= 0 &&
+        legs.brokerCommissionUsd is number && legs.brokerCommissionUsd >= 0 &&
+        legs.totalCommissionsUsd is number && legs.totalCommissionsUsd >= 0 &&
+        legs.netAfterCommissionsUsd is number;
+    }
+
+    function isValidJewelryDetails(j) {
+      return j is map &&
+        j.keys().hasAll([
+          'metalAsset', 'purity', 'weightWithdrawnGrams', 'laborCostPerGramUsd',
+          'totalLaborCostUsd', 'saleLaborPerGramUsd', 'returnedScrapGrams',
+          'scrapVarianceGrams', 'totalLaborRevenueUsd', 'grossLaborProfitUsd',
+          'transportationUsd', 'commissionUsd', 'netJewelryResultUsd',
+          'custodyWithdrawalLogged', 'custodyReturnLogged'
+        ]) &&
+        j.keys().hasOnly([
+          'metalAsset', 'purity', 'weightWithdrawnGrams', 'laborCostPerGramUsd',
+          'totalLaborCostUsd', 'saleLaborPerGramUsd', 'returnedScrapGrams',
+          'scrapVarianceGrams', 'totalLaborRevenueUsd', 'grossLaborProfitUsd',
+          'transportationUsd', 'commissionUsd', 'netJewelryResultUsd',
+          'custodyWithdrawalLogged', 'custodyReturnLogged'
+        ]) &&
+        j.metalAsset in ['XAU', 'XAG'] &&
+        j.purity is string && j.purity.size() >= 1 && j.purity.size() <= 24 &&
+        j.weightWithdrawnGrams is number && j.weightWithdrawnGrams >= 0 &&
+        j.laborCostPerGramUsd is number && j.laborCostPerGramUsd >= 0 &&
+        j.totalLaborCostUsd is number && j.totalLaborCostUsd >= 0 &&
+        j.saleLaborPerGramUsd is number && j.saleLaborPerGramUsd >= 0 &&
+        j.returnedScrapGrams is number && j.returnedScrapGrams >= 0 &&
+        j.scrapVarianceGrams is number &&
+        j.totalLaborRevenueUsd is number && j.totalLaborRevenueUsd >= 0 &&
+        j.grossLaborProfitUsd is number &&
+        j.transportationUsd is number && j.transportationUsd >= 0 &&
+        j.commissionUsd is number && j.commissionUsd >= 0 &&
+        j.netJewelryResultUsd is number &&
+        j.custodyWithdrawalLogged is bool &&
+        j.custodyReturnLogged is bool;
+    }
+
+    function isValidOperation(data) {
+      return data.keys().hasAll([
+          'title', 'operationType', 'description', 'assetCode', 'quantityUsed',
+          'valuationPriceUsd', 'valuationBasis', 'status', 'totalExpensesUsd',
+          'grossResultUsd', 'netResultUsd', 'totalEligibleBalance', 'profitPosted',
+          'settlementNotes', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'operationType', 'description', 'assetCode', 'quantityUsed',
+          'valuationPriceUsd', 'valuationBasis', 'status', 'totalExpensesUsd',
+          'grossResultUsd', 'netResultUsd', 'totalEligibleBalance', 'profitPosted',
+          'settlementNotes', 'tradeLegs', 'jewelryDetails', 'createdBy', 'startedAt', 'closedAt', 'postedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.operationType in ['local_sale_comex', 'local_purchase_comex', 'jewelry_manufacture', 'bank_hedging'] &&
+        data.description is string && data.description.size() <= 600 &&
+        isAssetCode(data.assetCode) &&
+        data.quantityUsed is number && data.quantityUsed > 0 &&
+        data.valuationPriceUsd is number && data.valuationPriceUsd >= 0 &&
+        data.valuationBasis is string && data.valuationBasis.size() <= 200 &&
+        data.status in ['draft', 'planned', 'active', 'closing', 'closed'] &&
+        data.totalExpensesUsd is number && data.totalExpensesUsd >= 0 &&
+        data.grossResultUsd is number &&
+        data.netResultUsd is number &&
+        data.totalEligibleBalance is number && data.totalEligibleBalance >= 0 &&
+        data.profitPosted is bool &&
+        data.settlementNotes is string && data.settlementNotes.size() <= 800 &&
+        (!('tradeLegs' in data) || isValidTradeLegs(data.tradeLegs)) &&
+        (!('jewelryDetails' in data) || isValidJewelryDetails(data.jewelryDetails)) &&
+        isValidId(data.createdBy) &&
+        isOptTimestamp(data, 'startedAt') &&
+        isOptTimestamp(data, 'closedAt') &&
+        isOptTimestamp(data, 'postedAt') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOperationExpense(data) {
+      return data.keys().hasAll([
+          'operationId', 'description', 'assetCode', 'amount', 'usdValuation', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'operationId', 'description', 'assetCode', 'amount', 'usdValuation', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.operationId) &&
+        data.description is string && data.description.size() >= 1 && data.description.size() <= 300 &&
+        isAssetCode(data.assetCode) &&
+        data.amount is number && data.amount > 0 &&
+        data.usdValuation is number && data.usdValuation >= 0 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidOperationPartialClosing(data) {
+      return data.keys().hasAll([
+          'operationId', 'trancheNumber', 'physicalDirection', 'closedQuantityKg',
+          'localEntryPriceUsdPerKg', 'localClosingPriceUsdPerKg', 'physicalResultUsd',
+          'hedgeDirection', 'closedBrokerLots', 'closedHedgeOunces', 'equivalentKg',
+          'brokerEntryPriceUsdPerOz', 'brokerClosingPriceUsdPerOz', 'hedgeResultUsd',
+          'beforeCommissionsUsd', 'localCommissionUsd', 'brokerCommissionUsd',
+          'totalCommissionsUsd', 'netAfterCommissionsUsd', 'note', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'operationId', 'trancheNumber', 'physicalDirection', 'closedQuantityKg',
+          'localEntryPriceUsdPerKg', 'localClosingPriceUsdPerKg', 'physicalResultUsd',
+          'hedgeDirection', 'closedBrokerLots', 'closedHedgeOunces', 'equivalentKg',
+          'brokerEntryPriceUsdPerOz', 'brokerClosingPriceUsdPerOz', 'hedgeResultUsd',
+          'beforeCommissionsUsd', 'localCommissionUsd', 'brokerCommissionUsd',
+          'totalCommissionsUsd', 'netAfterCommissionsUsd', 'note', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.operationId) &&
+        data.trancheNumber is number && data.trancheNumber >= 1 &&
+        data.physicalDirection in ['short', 'long'] &&
+        data.closedQuantityKg is number && data.closedQuantityKg >= 0 &&
+        data.localEntryPriceUsdPerKg is number && data.localEntryPriceUsdPerKg >= 0 &&
+        data.localClosingPriceUsdPerKg is number && data.localClosingPriceUsdPerKg >= 0 &&
+        data.physicalResultUsd is number &&
+        data.hedgeDirection in ['short', 'long'] &&
+        data.hedgeDirection != data.physicalDirection &&
+        data.closedBrokerLots is number && data.closedBrokerLots >= 0 &&
+        data.closedHedgeOunces is number && data.closedHedgeOunces >= 0 &&
+        data.equivalentKg is number && data.equivalentKg >= 0 &&
+        data.brokerEntryPriceUsdPerOz is number && data.brokerEntryPriceUsdPerOz >= 0 &&
+        data.brokerClosingPriceUsdPerOz is number && data.brokerClosingPriceUsdPerOz >= 0 &&
+        data.hedgeResultUsd is number &&
+        data.beforeCommissionsUsd is number &&
+        data.localCommissionUsd is number && data.localCommissionUsd >= 0 &&
+        data.brokerCommissionUsd is number && data.brokerCommissionUsd >= 0 &&
+        data.totalCommissionsUsd is number && data.totalCommissionsUsd >= 0 &&
+        data.netAfterCommissionsUsd is number &&
+        data.note is string && data.note.size() <= 500 &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSnapshot(data) {
+      return data.keys().hasAll([
+          'operationId', 'operationTitle', 'operationType', 'investorId', 'investorName',
+          'assetCode', 'eligibleBalance', 'totalEligiblePool', 'allocationSharePct', 'snapshotAt', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'operationId', 'operationTitle', 'operationType', 'investorId', 'investorName',
+          'assetCode', 'eligibleBalance', 'totalEligiblePool', 'allocationSharePct', 'snapshotAt', 'createdAt'
+        ]) &&
+        isValidId(data.operationId) &&
+        data.operationTitle is string && data.operationTitle.size() >= 1 && data.operationTitle.size() <= 140 &&
+        data.operationType in ['local_sale_comex', 'local_purchase_comex', 'jewelry_manufacture', 'bank_hedging'] &&
+        isValidId(data.investorId) &&
+        data.investorName is string && data.investorName.size() >= 1 && data.investorName.size() <= 120 &&
+        isAssetCode(data.assetCode) &&
+        data.eligibleBalance is number && data.eligibleBalance >= 0 &&
+        data.totalEligiblePool is number && data.totalEligiblePool >= 0 &&
+        data.allocationSharePct is number && data.allocationSharePct >= 0 && data.allocationSharePct <= 100 &&
+        data.snapshotAt is timestamp &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidProfitAllocation(data) {
+      return data.keys().hasAll([
+          'operationId', 'operationTitle', 'operationType', 'assetCode', 'investorId', 'investorName',
+          'eligibleBalance', 'totalEligibleBalance', 'profitPerUnitUsd', 'netResultUsd',
+          'allocatedUsd', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'operationId', 'operationTitle', 'operationType', 'assetCode', 'investorId', 'investorName',
+          'eligibleBalance', 'totalEligibleBalance', 'profitPerUnitUsd', 'netResultUsd',
+          'allocatedUsd', 'status', 'ledgerEntryId', 'postedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.operationId) &&
+        data.operationTitle is string && data.operationTitle.size() >= 1 && data.operationTitle.size() <= 140 &&
+        data.operationType in ['local_sale_comex', 'local_purchase_comex', 'jewelry_manufacture', 'bank_hedging'] &&
+        isAssetCode(data.assetCode) &&
+        isValidId(data.investorId) &&
+        data.investorName is string && data.investorName.size() >= 1 && data.investorName.size() <= 120 &&
+        data.eligibleBalance is number && data.eligibleBalance >= 0 &&
+        data.totalEligibleBalance is number && data.totalEligibleBalance >= 0 &&
+        data.profitPerUnitUsd is number &&
+        data.netResultUsd is number &&
+        data.allocatedUsd is number &&
+        data.status in ['calculated', 'posted'] &&
+        isOptString(data, 'ledgerEntryId', 128) &&
+        isOptTimestamp(data, 'postedAt') &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+          'actorId', 'actorEmail', 'actorName', 'action', 'entityType', 'entityId', 'summary', 'reference', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'actorId', 'actorEmail', 'actorName', 'action', 'entityType', 'entityId', 'summary', 'reference', 'createdAt'
+        ]) &&
+        isValidId(data.actorId) &&
+        data.actorEmail is string && data.actorEmail.size() <= 200 &&
+        data.actorName is string && data.actorName.size() <= 120 &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.entityType is string && data.entityType.size() >= 1 && data.entityType.size() <= 60 &&
+        data.entityId is string && data.entityId.size() <= 128 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+        data.reference is string && data.reference.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAppMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'updatedAt']) &&
+        data.keys().hasOnly(['seeded', 'seededBy', 'updatedAt']) &&
+        data.seeded is bool &&
+        isValidId(data.seededBy) &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------- Collections ----------
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidAdminRecord(incoming()) && (
+        (isBootstrappedAdmin() && uid == request.auth.uid && incoming().uid == request.auth.uid) ||
+        isAdmin()
+      ) && incoming().createdAt == request.time;
+      allow update: if isValidId(uid) && isValidAdminRecord(incoming()) && isAdmin() &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['active', 'email']);
+      allow delete: if false;
+    }
+
+    match /profiles/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isValidProfile(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isBootstrappedAdmin() && uid == request.auth.uid && incoming().role == 'admin' && incoming().status == 'active') ||
+          (isOwner(uid) && incoming().email == request.auth.token.email && incoming().role == 'investor' && incoming().status == 'active')
+        );
+      allow update: if isValidId(uid) && isValidProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'status', 'role', 'updatedAt'])) ||
+          (isOwner(uid) && incoming().role == existing().role && incoming().status == existing().status &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /invitations/{inviteId} {
+      allow get: if isValidId(inviteId) && (
+        isAdmin() || (isVerified() && resource.data.email == request.auth.token.email)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.email == request.auth.token.email);
+      allow create: if isValidId(inviteId) && isValidInvitation(incoming()) && isAdmin() &&
+        incoming().invitedBy == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(inviteId) && isValidInvitation(incoming()) &&
+        incoming().email == existing().email &&
+        incoming().invitedBy == existing().invitedBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'fullName', 'note', 'updatedAt'])) ||
+          (isVerified() && existing().email == request.auth.token.email && existing().status == 'pending' &&
+            incoming().status == 'accepted' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if false;
+    }
+
+    match /assets/{assetCode} {
+      allow get: if isValidId(assetCode) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(assetCode) && isValidAsset(incoming()) && isAdmin() &&
+        incoming().code == assetCode &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(assetCode) && isValidAsset(incoming()) && isAdmin() &&
+        incoming().code == existing().code &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'unit', 'purpose', 'decimals', 'isActive', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Immutable append-only investor ownership ledger
+    match /investor_asset_ledger/{entryId} {
+      allow get: if isValidId(entryId) && (
+        isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid);
+      allow create: if isValidId(entryId) && isValidInvestorLedgerEntry(incoming()) && isAdmin() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Immutable independent fund custody ledger (Admin-only)
+    match /fund_asset_ledger/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(entryId) && isValidFundLedgerEntry(incoming()) && isAdmin() &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /deposit_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid);
+      allow create: if isValidId(requestId) && isValidDepositRequest(incoming()) &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (isVerified() && incoming().investorId == request.auth.uid));
+      allow update: if isValidId(requestId) && isValidDepositRequest(incoming()) && isAdmin() &&
+        existing().status == 'pending' &&
+        incoming().status in ['approved', 'rejected'] &&
+        incoming().investorId == existing().investorId &&
+        incoming().assetCode == existing().assetCode &&
+        incoming().amount == existing().amount &&
+        incoming().reference == existing().reference &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().processedBy == request.auth.uid &&
+        incoming().processedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'adminNote', 'processedBy', 'processedAt', 'ledgerEntryId', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /withdrawal_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid);
+      allow create: if isValidId(requestId) && isValidWithdrawalRequest(incoming()) &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().paymentReference == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || (isVerified() && incoming().investorId == request.auth.uid));
+      allow update: if isValidId(requestId) && isValidWithdrawalRequest(incoming()) &&
+        incoming().investorId == existing().investorId &&
+        incoming().withdrawalType == existing().withdrawalType &&
+        incoming().assetCode == existing().assetCode &&
+        incoming().amount == existing().amount &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Investor cancels own pending request
+          (isVerified() && existing().investorId == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Admin approves or rejects pending request
+          (isAdmin() && existing().status == 'pending' &&
+            incoming().status in ['approved', 'rejected'] &&
+            incoming().processedBy == request.auth.uid &&
+            incoming().processedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminNote', 'processedBy', 'processedAt', 'updatedAt'
+            ])) ||
+          // Admin rejects an approved request (releases reservation)
+          (isAdmin() && existing().status == 'approved' &&
+            incoming().status == 'rejected' &&
+            incoming().processedBy == request.auth.uid &&
+            incoming().processedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminNote', 'processedBy', 'processedAt', 'updatedAt'
+            ])) ||
+          // Admin confirms actual payment on approved request (single debit)
+          (isAdmin() && existing().status == 'approved' &&
+            incoming().status == 'paid' &&
+            !('paidAt' in existing()) &&
+            incoming().paidBy == request.auth.uid &&
+            incoming().paidAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'adminNote', 'paymentReference', 'paidBy', 'paidAt', 'ledgerEntryId', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    match /operations/{operationId} {
+      allow get: if isValidId(operationId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(operationId) && isValidOperation(incoming()) && isAdmin() &&
+        incoming().status == 'draft' &&
+        incoming().profitPosted == false &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(operationId) && isValidOperation(incoming()) && isAdmin() &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        // Once profit is posted, profitPosted cannot revert to false
+        (!existing().profitPosted || incoming().profitPosted == true) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'operationType', 'description', 'assetCode', 'quantityUsed',
+          'valuationPriceUsd', 'valuationBasis', 'status', 'totalExpensesUsd',
+          'grossResultUsd', 'netResultUsd', 'totalEligibleBalance', 'profitPosted',
+          'settlementNotes', 'tradeLegs', 'jewelryDetails', 'startedAt', 'closedAt', 'postedAt', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /operation_expenses/{expenseId} {
+      allow get: if isValidId(expenseId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(expenseId) && isValidOperationExpense(incoming()) && isAdmin() &&
+        exists(/databases/$(database)/documents/operations/$(incoming().operationId)) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Immutable append-only partial closing tranches (Admin / Risk Management only)
+    match /operation_partial_closings/{closingId} {
+      allow get: if isValidId(closingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(closingId) && isValidOperationPartialClosing(incoming()) && isAdmin() &&
+        exists(/databases/$(database)/documents/operations/$(incoming().operationId)) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /operation_balance_snapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && (
+        isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid);
+      allow create: if isValidId(snapshotId) && isValidSnapshot(incoming()) && isAdmin() &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /profit_allocations/{allocationId} {
+      allow get: if isValidId(allocationId) && (
+        isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid)
+      );
+      allow list: if isAdmin() || (isVerified() && resource.data.investorId == request.auth.uid);
+      allow create: if isValidId(allocationId) && isValidProfitAllocation(incoming()) && isAdmin() &&
+        incoming().status == 'calculated' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(allocationId) && isValidProfitAllocation(incoming()) && isAdmin() &&
+        existing().status == 'calculated' &&
+        incoming().status == 'posted' &&
+        incoming().investorId == existing().investorId &&
+        incoming().operationId == existing().operationId &&
+        incoming().allocatedUsd == existing().allocatedUsd &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().postedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'ledgerEntryId', 'postedAt', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isValidAuditLog(incoming()) && isAdmin() &&
+        incoming().actorId == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /app_meta/{docId} {
+      allow get: if isValidId(docId) && isAdmin();
+      allow list: if isAdmin();
+      allow create, update: if isValidId(docId) && isValidAppMeta(incoming()) && isAdmin() &&
+        incoming().seededBy == request.auth.uid &&
+        incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+  }
+}
